@@ -189,7 +189,7 @@
 
 (defobject entity-mixin (selectable-mixin node-mixin)
   :attributes
-  ((group :uncached (the superior group))
+  ((group :uncached (when (the superior) (the superior group)))
 
    (origin :uncached (if (the superior)
 			 (the superior origin)
@@ -2303,14 +2303,19 @@
 		   :show-edges? (the show-edges?)))
   (values))
 
+
+#+NIL
 (defmethod rm-erase-node ((self solid-mixin))
-  (let ((basket (adhoc::slot-value-internal self 'body)))
-    ;; don't regenerate body if it's already gone or was never there.
-    (unless (eq basket adhoc::+slot-unbound+)
-      (when (slot-boundp basket 'adhoc::value)
-	(rm-erase-solid self
-			(the krma:scene)
-			(slot-value basket 'adhoc::value)))))
+  (call-next-method)
+  #+NIL
+  (when (slot-exists-p self 'body)
+    (let ((basket (adhoc::slot-value-internal self 'body)))
+      ;; don't regenerate body if it's already gone or was never there.
+      (unless (eq basket adhoc::+slot-unbound+)
+	(when (slot-boundp basket 'adhoc::value)
+	  (rm-erase-solid self
+			  (the krma:scene)
+			  (slot-value basket 'adhoc::value))))))
   (values))
 
 (defmethod rm-erase-solid ((self solid-mixin)
@@ -2341,10 +2346,23 @@
 (defmethod rm-erase-solid ((self solid-mixin)
 			   (scene krma:krma-essential-scene-mixin)
 			   (shape topods-face))
+  (break "2")
   (krma:delete-primitives scene (send shape climish::primitive-handles))
   (forget-object shape)
   (setf (send shape climish::primitive-handles) nil)
   (setf (send shape triangulation) nil)
+  (values))
+
+(defmethod rm-erase-solid ((self solid-mixin)
+			   (scene krma:krma-essential-scene-mixin)
+			   (shape topods-edge))
+  (krma:delete-primitives scene (send shape climish::primitive-handles))
+  (setf (send shape climish::primitive-handles) nil)
+  (values))
+
+(defmethod rm-erase-solid ((self solid-mixin)
+			   (scene krma:krma-essential-scene-mixin)
+			   (shape t))
   (values))
 
 (defmethod rm-retransform-node :before ((self solid-mixin))
@@ -2491,8 +2509,9 @@
 			  &allow-other-keys)
   (oc-face-triangulation shape)
   (push (krma::scene-add-diffuse-opencascade-face scene group nil color material shape)
-	(send shape climish::primitive-handles))
+	(the climish::primitive-handles))
   (values))
+
 
 (defmethod rm-draw-solid ((self solid-mixin)
 			  (scene krma:krma-essential-scene-mixin)
@@ -2501,9 +2520,8 @@
 			    (color #x000000ff)
 			    face
 			  &allow-other-keys)
-  (when face
-    (push (krma::scene-add-opencascade-edge scene group nil color shape face)
-	  (send shape climish::primitive-handles)))
+  (push (krma::scene-add-opencascade-edge scene group nil color shape face)
+	(the climish::primitive-handles))
   (values))
 
 
