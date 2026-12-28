@@ -3,4 +3,6 @@
   :serial t
   :components
   ((:file "entities")
-   (:file "direct-centroidish")))
+   (:file "direct-centroidish")
+   (:file "query-brep")
+	  ))

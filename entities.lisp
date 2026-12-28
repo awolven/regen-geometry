@@ -67,6 +67,9 @@
   (setf (slot-value topods-shape 'shape-children)
 	(%topods-children topods-shape)))
 
+(defmethod gfx::object-subordinates ((shape oc::topo-ds_shape))
+  (shape-children shape))
+
 (c++::defclass topods-compsolid (oc::topo-ds_comp-solid)
   ((adhoc-scene-graph::object-id :initform nil)
    (shape-children :initform nil)))
@@ -210,6 +213,20 @@
 					(the superior inverse-global-matrix)
 					(the inverse-matrix)))					
    (node-children :uncached (fset:set))))
+
+(defmethod gfx::scene-add-trivial :after ((scene gfx::krma-obj-gfx-scene-mixin)
+				     (self entity-mixin) display-record
+				     &key &allow-other-keys)
+  (setf (krma:object-from-id (the oid)) self)
+  (values))
+
+
+
+(defmethod gfx::scene-update ((scene gfx::krma-obj-gfx-scene-mixin)
+			      (self entity-mixin)
+			      &key table &allow-other-keys)
+  (gfx::with-standard-scene-update-block (scene self table dr)
+    (gfx::scene-add-trivial scene self dr)))
 
 (defobject curve-mixin ())
 (defobject line-mixin ())
@@ -356,6 +373,7 @@
   ((span  :uncached (v* (cl:the double-float (the length)) (cl:the vec2 (the direction))))
    (start :uncached (v- (cl:the vec2 (the mid)) (v* 0.5d0 (cl:the vec2 (the span)))))))
 
+#+NOMORE
 (defmethod rm-draw-node ((self 2d-line-mixin))
   (when (the visible?)
     (let ((scene (the krma:scene))
@@ -370,6 +388,26 @@
 	    (the primitive-handles))
       (setf (krma:object-from-id oid) self)))
   (values))
+
+(defmethod gfx::scene-add-trivial ((scene krma-obj-gfx::krma-obj-gfx-scene-mixin)
+				   (self 2d-line-mixin) display-record
+				   &key &allow-other-keys)
+  (let ((start (the start))
+	(end   (the end))
+	(group (the group)))
+    (push
+     (krma:scene-add-filled-3d-instanced-tube-primitive
+      scene group nil nil 2.5f0 #xff
+      (list (vx start) (vy start) 0.0d0
+	    (vx end)   (vy end)   0.0d0)
+      (the oid))
+     (gfx::display-record-primitives display-record))
+    (values)))
+
+
+	
+  
+	      
 
 (defmethod clui::compute-make-instance-arguments ((protocol 2d-line)
 						  &rest initargs
@@ -538,6 +576,7 @@
   ((span  :uncached (v* (cl:the double-float (the length)) (cl:the vec3 (the direction))))
    (start :uncached (v- (cl:the vec3 (the mid)) (v* 0.5d0 (cl:the vec3 (the span)))))))
 
+#+NOMORE
 (defmethod rm-draw-node ((self 3d-line-mixin))
   (when (the visible?)
     (let ((scene (the krma:scene))
@@ -552,6 +591,23 @@
 	    (the primitive-handles))
       (setf (krma:object-from-id oid) self)))
   (values))
+
+(defmethod gfx::scene-add-trivial ((scene krma-obj-gfx::krma-obj-gfx-scene-mixin)
+				   (self 3d-line-mixin) display-record
+				   &key &allow-other-keys)
+  (let ((start (the start))
+	(end   (the end))
+	(group (the group)))
+    (push
+     (krma:scene-add-filled-3d-instanced-tube-primitive
+      scene group nil nil 2.5f0 #xff
+      (list (vx start) (vy start) (vz start)
+	    (vx end)   (vy end)   (vz end))
+      (the oid))
+     (gfx::display-record-primitives display-record))
+    (values)))
+
+
 
 
 
@@ -675,6 +731,7 @@
   (let ((c (the center)))
     (vec3 (vx c) (vy c) 0.0d0)))
 
+#+NOMORE
 (defmethod rm-draw-node ((self circle-mixin))
   (when (the visible?)
     (let* ((scene  (the krma:scene))
@@ -694,6 +751,26 @@
 	    (the primitive-handles))
       (setf (krma:object-from-id oid) self)))
   (values))
+
+(defmethod gfx::scene-add-trivial ((scene krma-obj-gfx::krma-obj-gfx-scene-mixin)
+				   (self circle-mixin) display-record
+				   &key &allow-other-keys)
+  (let* ((center (the center))
+	 (radius (the radius))
+	 (start-angle 0.0d0)
+	 (oid    (the object-id))		      
+	 (vertices (loop repeat 200 for i from 0
+			 with theta = start-angle
+			 with step = (/ 2pi 199.0d0)
+			 append (let ((angle (+ theta (* i step))))
+				  (list (+ (vx center) (* radius (cos angle)))
+					(+ (vy center) (* radius (sin angle)))
+					0.0d0)))))
+    (push (krma:scene-add-filled-3d-instanced-tube-primitive
+	   scene (the group) nil nil 2.5f0 #xff vertices oid)
+	  (gfx::display-record-primitives display-record))
+    (values)))
+			      
 
 (defclass circle ()
   ()
@@ -939,6 +1016,7 @@
 			      :the-P2 p2
 			      :the-P3 p3))))    
 
+#+NOMORE
 (defmethod rm-draw-node ((self arc-mixin))
   (when (the visible?)
     (let* ((scene  (the krma:scene))
@@ -958,6 +1036,26 @@
 	    (the primitive-handles))
       (setf (krma:object-from-id oid) self)))
   (values))
+
+(defmethod gfx::scene-add-trivial ((scene krma-obj-gfx::krma-obj-gfx-scene-mixin)
+				   (self arc-mixin) display-record
+				   &key &allow-other-keys)
+  (let* ((center (the center))
+	 (radius (the radius))
+	 (start-angle (the start-angle))
+	 (oid    (the object-id))		      
+	 (vertices (loop repeat 200 for i from 0
+			 with theta = start-angle
+			 with step = (/ (the delta-angle) 199.0d0)
+			 append (let ((angle (+ theta (* i step))))
+				  (list (+ (vx center) (* radius (cos angle)))
+					(+ (vy center) (* radius (sin angle)))
+					0.0d0)))))
+    (push (krma:scene-add-filled-3d-instanced-tube-primitive
+	   scene (the group) nil nil 2.5f0 #xff vertices oid)
+	  (gfx::display-record-primitives display-record))
+    (values)))
+  
 
 (defmethod evaluate1 ((self arc-mixin) (parameter real) &key (derivs 0))
   (let ((c (cos parameter))
@@ -1076,6 +1174,7 @@
 
 (defobject parametric-plane-curve-mixin (plane-curve-mixin parametric-curve-mixin))
 
+#+NOMORE
 (defmethod rm-draw-node ((self parametric-plane-curve-mixin))
   (when (the visible?)
     (let* ((scene  (the krma:scene))
@@ -1098,8 +1197,31 @@
       (setf (krma:object-from-id oid) self)))
   (values))
 
+(defmethod gfx::scene-add-trivial ((scene krma-obj-gfx::krma-obj-gfx-scene-mixin)
+				   (self parametric-plane-curve-mixin) display-record
+				   &key &allow-other-keys)
+  (let* ((oid    (the object-id))
+	 (domain (the domain))
+	 (u0     (first domain))
+	 (un     (second domain))
+	 (vertices (nconc
+		    (loop for i from 0 below 100
+			  with u = u0
+			  with step = (/ (- un u0) 100.0d0)
+			  nconc (let ((vec2 (evaluate1 self u)))
+				  (incf u step)
+				  (list (vx vec2) (vy vec2) 0.0d0)))
+		    (let ((vec2 (evaluate1 self un)))
+		      (list (vx vec2) (vy vec2) 0.0d0)))))
+    (push (krma:scene-add-filled-3d-instanced-tube-primitive
+	   scene (the group) nil nil 2.5f0 #xff vertices oid)
+	  (gfx::display-record-primitives display-record))
+    (values)))
+  
+
 (defobject parametric-space-curve-mixin (space-curve-mixin parametric-curve-mixin))
 
+#+NOMORE
 (defmethod rm-draw-node ((self parametric-space-curve-mixin))
   (when (the visible?)
     (let* ((scene  (the krma:scene))
@@ -1121,6 +1243,28 @@
 	    (the primitive-handles))
       (setf (krma:object-from-id oid) self)))
   (values))
+
+(defmethod gfx::scene-add-trivial ((scene krma-obj-gfx::krma-obj-gfx-scene-mixin)
+				   (self parametric-space-curve-mixin) display-record
+				   &key &allow-other-keys)
+  (let* ((oid    (the object-id))
+	 (domain (the domain))
+	 (u0     (first domain))
+	 (un     (second domain))
+	 (vertices (nconc
+		    (loop for i from 0 below 100
+			  with u = u0
+			  with step = (/ (- un u0) 100.0d0)
+			  nconc (let ((vec3 (evaluate1 self u)))
+				  (incf u step)
+				  (list (vx vec3) (vy vec3) (vz vec3))))
+		    (let ((vec3 (evaluate1 self un)))
+		      (list (vx vec3) (vy vec3) (vz vec3))))))
+    (push (krma:scene-add-filled-3d-instanced-tube-primitive
+	   scene (the group) nil nil 2.5f0 #xff vertices oid)
+	  (gfx::display-record-primitives display-record))
+    (values)))
+  
 
 (defobject rational-power-basis-plane-curve-mixin (parametric-plane-curve-mixin))
 
@@ -1873,6 +2017,7 @@
 		 
 (defobject swept-surface (swept-surface-mixin entity-mixin))
 
+#+NOMORE
 (defmethod rm-draw-node ((self parametric-surface-mixin))
   (when (the visible?)
     (let* ((domain-u (the domain-u))
@@ -1958,6 +2103,95 @@
 				      handle group nil nil krma::*white-texture* nil nil nil)))
 			    (vector-push-extend cmd (krma::draw-list-cmd-vector draw-list))
 			    cmd)))))))))))
+  (values))
+
+(defmethod gfx::scene-add-trivial ((scene krma-obj-gfx::krma-obj-gfx-scene-mixin)
+				   (self parametric-surface-mixin) display-record
+				   &key &allow-other-keys)
+  (let* ((domain-u (the domain-u))
+	 (domain-v (the domain-v))
+	 (u-min (first domain-u))
+	 (u-max (second domain-u))
+	 (v-min (first domain-v))
+	 (v-max (second domain-v))
+	 (vertices ())
+	 (indices ())
+	 (resolution 100))
+	
+    (loop for i from 0 to resolution
+	  with u-step = (/ (- u-max u-min) resolution)
+	  with v-step = (/ (- v-max v-min) resolution)
+	  do (let ((u (+ u-min (* i u-step))))
+	       (loop for j from 0 to resolution
+		     do (let ((v (+ v-min (* j v-step))))
+			  (multiple-value-bind (point first-derivative) (evaluate2 self u v :derivs 1)
+			    (let* ((du (first first-derivative))
+				   (dv (first (last first-derivative)))
+				   (normal (vc dv du)))
+			      (when (zerop (vsqrlength normal))
+				(setq normal (vunit (vec3 1 1 1))))
+			      (unless (zerop (vsqrlength normal))
+				(setq normal (vunit normal)))
+			      (push (krma::clampf (vx point)) vertices)
+			      (push (krma::clampf (vy point)) vertices)
+			      (push (krma::clampf (vz point)) vertices)
+			      (push (krma::clampf (vx normal)) vertices)
+			      (push (krma::clampf (vy normal)) vertices)
+			      (push (krma::clampf (vz normal)) vertices)
+			      ))))))
+    
+    (loop for i from 0 below resolution
+	  with k1 with k2
+	  do (setq k1 (* i (1+ resolution))
+		   k2 (+ k1 (1+ resolution)))
+	     (loop for j from 1 to resolution
+
+		   do (push k1 indices)
+		      (push k2 indices)
+		      (push (1+ k1) indices)
+			
+			
+		   when (not (= i resolution))
+		     do (push (1+ k1) indices)
+			(push k2 indices)
+			(push (1+ k2) indices)
+			
+			
+		   do (incf k1)
+		      (incf k2)))
+
+    (setq vertices (nreverse vertices))
+    (setq indices (nreverse indices))
+
+    (let ((oid (the object-id))
+	  (color (krma::canonicalize-color #x00ffffff))
+	  (group (or (the group) :default)))
+      (push
+       (krma::rm-dispatch-to-render-thread-with-handle (scene draw-data handle)
+	 (let ((draw-list (krma::rm-draw-data-3d-triangle-list-with-normals-draw-list draw-data)))
+	   (setf (gethash handle (krma::rm-draw-data-handle-hash-table draw-data))
+		 (let ((va (krma::draw-list-vertex-array draw-list))
+		       (ia (krma::draw-list-index-array draw-list)))
+		   (declare (type krma::foreign-adjustable-array ia va))
+		   (let ((first-index (krma::foreign-array-fill-pointer ia))
+			 (vtx-offset (krma::foreign-array-fill-pointer va))
+			 (elem-count 0))
+		     (krma::with-draw-list-transaction (%draw-list-draw-parametric-surface
+							draw-list first-index vtx-offset)
+		       (block krma::block
+			 (loop for (x y z nx ny nz) on vertices by #'(lambda (list)
+								       (nthcdr 6 list))
+			       do (krma::standard-3d-vertex-with-normal-array-push-extend va oid x y z nx ny nz color))
+			 (loop for index in indices
+			       do (krma::index-array-push-extend ia index)
+				  (incf elem-count))
+			 (let ((cmd (krma::make-standard-draw-indexed-cmd
+				     draw-list
+				     first-index elem-count vtx-offset
+				     handle group nil nil krma::*white-texture* nil nil nil)))
+			   (vector-push-extend cmd (krma::draw-list-cmd-vector draw-list))
+			   cmd))))))))
+       (gfx::display-record-primitives display-record))))
   (values))
 
 (defun assure-2d-array (value &key validator element-type error)
@@ -2291,7 +2525,7 @@
     
   
 
-
+#+NOMORE
 (defmethod rm-draw-node ((self solid-mixin))
   (when (the visible?)
     (rm-draw-solid self
@@ -2304,19 +2538,142 @@
   (values))
 
 
-#+NIL
-(defmethod rm-erase-node ((self solid-mixin))
-  (call-next-method)
-  #+NIL
-  (when (slot-exists-p self 'body)
-    (let ((basket (adhoc::slot-value-internal self 'body)))
-      ;; don't regenerate body if it's already gone or was never there.
-      (unless (eq basket adhoc::+slot-unbound+)
-	(when (slot-boundp basket 'adhoc::value)
-	  (rm-erase-solid self
-			  (the krma:scene)
-			  (slot-value basket 'adhoc::value))))))
+(defmethod gfx::scene-update ((scene krma-obj-gfx::krma-obj-gfx-scene-mixin)
+			      (self solid-mixin)
+			      &key table &allow-other-keys)
+  (gfx::with-standard-scene-update-block (scene self table dr)
+    (setf (gfx::display-record-subordinates dr)
+	  (list (gfx::scene-update scene (the body) :table table))
+	  #+NIL
+	  (list 'body (gfx::scene-update scene (the body) :table table)))))
+
+(defmethod gfx::scene-update (scene (shape oc::topo-ds_shape)
+			      &key (table nil)
+				(group :default)
+				(color #xffffff)
+				(material krma::*default-material*)
+				(show-edges? t)
+				(mesh (make-instance 'oc::B-Rep-Mesh_Incremental-Mesh
+						     :the-Shape shape
+						     :the-Lin-Deflection 2.0d-2
+						     :the-Ang-Deflection 1.0d-1
+						     :is-Relative t
+						     :is-In-Parallel t))
+			      &allow-other-keys)
+  (gfx::with-standard-scene-update-block (scene self table dr)
+    (setf (gfx::display-record-subordinates dr)
+	  (loop for child in (shape-children shape)
+		for i from 1
+		collect (gfx::scene-update scene child
+					   :table table
+					   :group group
+					   :color color
+					   :material material
+					   :show-edges? show-edges?
+					   :mesh mesh)
+		#+NIL
+			 (list (list 'child i)
+			       (gfx::scene-update scene child
+						  :table table
+						  :group group
+						  :color color
+						  :material material
+						  :show-edges? show-edges?
+						  :mesh mesh))))))
+
+(defmethod gfx::scene-update (scene (shape topods-vertex)
+			       &key table &allow-other-keys)
+  (gfx::with-standard-scene-update-block (scene self table dr)
+    (gfx::scene-add-trivial scene shape dr)))
+
+(defmethod gfx::scene-add-trivial (scene (shape topods-face) display-record
+				   &key (group :default) (color #xffffffff)
+				     (material krma::*default-material*)
+				   &allow-other-keys)
+  (oc-face-triangulation shape)
+  (push (krma::scene-add-diffuse-opencascade-face scene group nil color material shape)
+	(gfx::display-record-primitives display-record))
   (values))
+
+(defmethod gfx::scene-update (scene (shape topods-face)
+			      &key
+				(table nil)
+				(group :default)
+				(color #xffffff)
+				(material krma::*default-material*)
+			      &allow-other-keys)
+  (gfx::with-standard-scene-update-block (scene self table dr)
+    (gfx::scene-add-trivial scene shape dr :group group :color color :material material)))
+
+(defmethod gfx::scene-add-trivial (scene (shape topods-edge) display-record
+				   &key face (group :default) (color #xffffffff)
+				   &allow-other-keys)
+  (push 
+   (krma::scene-add-opencascade-edge scene group nil color shape face)
+   (gfx::display-record-primitives display-record))
+  (values))
+
+  
+(defmethod gfx::scene-update (scene (shape topods-shell)
+			      &key
+				(table nil)
+				(group :default)
+				(color #xffffff)
+				(material krma::*default-material*)
+				(show-edges? t)
+				(mesh (make-instance 'oc::B-Rep-Mesh_Incremental-Mesh
+						     :the-Shape shape
+						     :the-Lin-Deflection 2.0d-2
+						     :the-Ang-Deflection 1.0d-1
+						     :is-Relative t
+						     :is-In-Parallel t))
+			      &allow-other-keys)
+  (gfx::with-standard-scene-update-block (scene self table dr)
+    (let ((faces (shape-children shape)))
+      (setf (gfx::display-record-subordinates dr)
+	    (loop for child in faces
+		  for i from 1
+		  collect (gfx::scene-update scene child
+					     :table table
+					     :group group
+					     :color color
+					     :material material
+					     :show-edges? show-edges?
+					     :mesh mesh)
+		  #+NIL(list (list 'child i)
+			     (gfx::scene-update scene child
+						:table table
+						:group group
+						:color color
+						:material material
+						:show-edges? show-edges?
+						:mesh mesh))))
+      (when show-edges?
+	(let* ((face-edges (mapcar #'(lambda (face)
+				       (let ((wires (shape-children face)))
+					 (apply #'append (mapcar #'shape-children wires))))
+				   faces)))
+	  (let ((exp (make-instance 'oc::top-exp_explorer
+				    :S shape
+				    :To-Find oc::+top-abs_edge+
+				    :to-avoid oc::+top-abs_shape+)))
+	    (loop while (this::more-0 exp)
+		  do (let* ((edge (canonicalize-shape (this::current-0 exp)))
+			    (pos (position (topods-shape-hash-code edge)
+					   (mapcar #'(lambda (list)
+						       (mapcar #'topods-shape-hash-code list))
+						   face-edges)
+					   :test #'member))
+			    (face (nth pos faces)))
+		       (gfx::scene-add-trivial scene edge dr
+					       :face face
+					       :group group
+					       :color #x000000ff
+					       :mesh mesh)
+		       )
+		     (this::next-0 exp))))))))
+
+
 
 (defmethod rm-erase-solid ((self solid-mixin)
 			   (scene krma:krma-essential-scene-mixin)
@@ -2807,6 +3164,7 @@
   
 (defobject block-mixin (group-owner-mixin node-mixin))
 
+#+NOMORE
 (defmethod rm-erase-node ((self block-mixin))
   (krma:delete-group (the krma:scene) (the group)))
 
@@ -4124,6 +4482,7 @@
 
 (defobject 3d-arc_a (3d-arc-mixin1 entity-mixin))
 
+#+NOMORE
 (defmethod rm-draw-node ((self 3d-arc-mixin))
   (when (the visible?)
     (let* ((scene  (the krma:scene))
@@ -4213,6 +4572,7 @@
 
 (defobject 3d-circle_a (3d-circle-mixin entity-mixin))
 
+#+NOMORE
 (defmethod rm-draw-node ((self 3d-circle-mixin))
   (when (the visible?)
     (let* ((scene  (the krma:scene))
