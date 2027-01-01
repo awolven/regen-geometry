@@ -70,9 +70,35 @@
 (defmethod gfx::object-subordinates ((shape oc::topo-ds_shape))
   (shape-children shape))
 
+(defmethod clim:handle-event :around ((self oc::topo-ds_shape) (event clim:pointer-enter-event))
+  (unless (the hovered?)
+    (setf (the hovered?) t)
+    (let* ((scene (krma::default-scene))
+	   (table (gfx::display-record-table scene))
+	   (display-record (gethash self table)))
+      (when display-record
+	(loop for handle in (gfx::display-record-primitives display-record)
+	      do (krma::primitive-set-color scene handle #xff0000ff)))))
+  (when (next-method-p)
+    (call-next-method)))
+
+(defmethod clim:handle-event :around ((self oc::topo-ds_shape) (event clim:pointer-exit-event))
+  (when (the hovered?)
+    (setf (the hovered?) nil)
+    (let* ((scene (krma::default-scene))
+	   (table (gfx::display-record-table scene))
+	   (display-record (gethash self table)))
+      (when display-record
+	(loop for handle in (gfx::display-record-primitives display-record)
+	      do (krma::primitive-set-color scene handle nil)))))
+  (when (next-method-p)
+    (call-next-method)))
+
 (c++::defclass topods-compsolid (oc::topo-ds_comp-solid)
   ((adhoc-scene-graph::object-id :initform nil)
-   (shape-children :initform nil)))
+   (shape-children :initform nil)
+   (visible? :initform t)
+   (hovered? :initform nil)))
 
 (c++::defclass topods-compound (oc::topo-ds_compound)
   ((adhoc-scene-graph::object-id :initform nil)
@@ -81,7 +107,9 @@
    (adhoc-scene-graph::group :initform :default)
    (climish::color :initform #xffffff)
    (material :initform krma::*default-material*)
-   (show-edges?)))
+   (show-edges?)
+   (visible? :initform t)
+   (hovered? :initform nil)))
 
 (c++::defclass topods-solid (oc::topo-ds_solid)
   ((adhoc-scene-graph::object-id :initform nil)
@@ -90,29 +118,40 @@
    (adhoc-scene-graph::group :initform :default)
    (climish::color :initform #xffffff)
    (material :initform krma::*default-material*)
-   (show-edges?)))
+   (show-edges?)
+   (visible? :initform t)
+   (hovered? :initform nil)))
 
 (c++::defclass topods-shell (oc::topo-ds_shell)
   ((adhoc-scene-graph::object-id :initform nil)
-   (shape-children :initform nil)))
+   (shape-children :initform nil)
+   (visible? :initform t)
+   (hovered? :initform nil)))
 
 (c++::defclass topods-face (oc::topo-ds_face)
   ((adhoc-scene-graph::object-id :initform nil)
    (shape-children :initform nil)
    (rgn-geo::triangulation :initform nil)
-   (climish::primitive-handles :initform nil)))
+   (climish::primitive-handles :initform nil)
+   (visible? :initform t)
+   (hovered? :initform nil)))
 
 (c++::defclass topods-wire (oc::topo-ds_wire)
   ((adhoc-scene-graph::object-id :initform nil)
-   (shape-children :initform nil)))
+   (shape-children :initform nil)
+   (visible? :initform t)))
 
 (c++::defclass topods-edge (oc::topo-ds_edge)
   ((adhoc-scene-graph::object-id :initform nil)
    (shape-children :initform nil)
-   (climish::primitive-handles :initform nil)))
+   (climish::primitive-handles :initform nil)
+   (visible? :initform t)
+   (hovered? :initform nil)))
 
 (c++::defclass topods-vertex (oc::topo-ds_vertex)
-  ((adhoc-scene-graph::object-id :initform nil)))
+  ((adhoc-scene-graph::object-id :initform nil)
+   (visible? :initform t)
+   (hovered? :initform nil)))
 
 
 (defparameter *topods-shapes-table* (make-hash-table :weakness :key-and-value))
@@ -215,10 +254,18 @@
    (node-children :uncached (fset:set))))
 
 (defmethod gfx::scene-add-trivial :after ((scene gfx::krma-obj-gfx-scene-mixin)
-				     (self entity-mixin) display-record
-				     &key &allow-other-keys)
+					  (self entity-mixin) display-record
+					  &key &allow-other-keys)
   (setf (krma:object-from-id (the oid)) self)
   (values))
+
+(defmethod gfx::scene-add-trivial :after ((scene gfx::krma-obj-gfx-scene-mixin)
+					  (self topods-face) display-record
+					  &key &allow-other-keys)
+  (setf (krma:object-from-id (the adhoc-scene-graph::object-id)) self)
+  (values))
+
+
 
 
 
@@ -2478,6 +2525,9 @@
 			 (vec3 (this::x-0 gp-pnt) (this::y-0 gp-pnt) (this::z-0 gp-pnt))))
    (mass :uncached (this::mass-0 (the oc-gprops)))))
 
+(defmethod gfx::object-subordinates ((self solid-mixin))
+  (list (the body)))
+
 (defmethod centroidish ((thing oc::topo-ds_face))
   (let ((gprops (make-instance 'oc::g-prop_g-props))
 	(eps 1.0d-3))
@@ -2543,9 +2593,12 @@
 			      &key table &allow-other-keys)
   (gfx::with-standard-scene-update-block (scene self table dr)
     (setf (gfx::display-record-subordinates dr)
-	  (list (gfx::scene-update scene (the body) :table table))
-	  #+NIL
-	  (list 'body (gfx::scene-update scene (the body) :table table)))))
+	  (list (gfx::scene-update scene (the body)
+				   :table table
+				   :group (the group)
+				   :color (the color)
+				   :material (the material)
+				   :show-edges? (the show-edges?))))))
 
 (defmethod gfx::scene-update (scene (shape oc::topo-ds_shape)
 			      &key (table nil)
@@ -2560,7 +2613,7 @@
 						     :is-Relative t
 						     :is-In-Parallel t))
 			      &allow-other-keys)
-  (gfx::with-standard-scene-update-block (scene self table dr)
+  (gfx::with-standard-scene-update-block (scene shape table dr)
     (setf (gfx::display-record-subordinates dr)
 	  (loop for child in (shape-children shape)
 		for i from 1
@@ -2570,26 +2623,24 @@
 					   :color color
 					   :material material
 					   :show-edges? show-edges?
-					   :mesh mesh)
-		#+NIL
-			 (list (list 'child i)
-			       (gfx::scene-update scene child
-						  :table table
-						  :group group
-						  :color color
-						  :material material
-						  :show-edges? show-edges?
-						  :mesh mesh))))))
+					   :mesh mesh)))))
 
 (defmethod gfx::scene-update (scene (shape topods-vertex)
 			       &key table &allow-other-keys)
-  (gfx::with-standard-scene-update-block (scene self table dr)
+  (gfx::with-standard-scene-update-block (scene shape table dr)
     (gfx::scene-add-trivial scene shape dr)))
 
 (defmethod gfx::scene-add-trivial (scene (shape topods-face) display-record
 				   &key (group :default) (color #xffffffff)
 				     (material krma::*default-material*)
+				     (mesh (make-instance 'oc::B-Rep-Mesh_Incremental-Mesh
+							  :the-Shape shape
+							  :the-Lin-Deflection 2.0d-2
+							  :the-Ang-Deflection 1.0d-1
+							  :is-Relative t
+							  :is-In-Parallel t))
 				   &allow-other-keys)
+  mesh
   (oc-face-triangulation shape)
   (push (krma::scene-add-diffuse-opencascade-face scene group nil color material shape)
 	(gfx::display-record-primitives display-record))
@@ -2602,7 +2653,7 @@
 				(color #xffffff)
 				(material krma::*default-material*)
 			      &allow-other-keys)
-  (gfx::with-standard-scene-update-block (scene self table dr)
+  (gfx::with-standard-scene-update-block (scene shape table dr)
     (gfx::scene-add-trivial scene shape dr :group group :color color :material material)))
 
 (defmethod gfx::scene-add-trivial (scene (shape topods-edge) display-record
@@ -2628,7 +2679,7 @@
 						     :is-Relative t
 						     :is-In-Parallel t))
 			      &allow-other-keys)
-  (gfx::with-standard-scene-update-block (scene self table dr)
+  (gfx::with-standard-scene-update-block (scene shape table dr)
     (let ((faces (shape-children shape)))
       (setf (gfx::display-record-subordinates dr)
 	    (loop for child in faces
@@ -3056,8 +3107,10 @@
 			topods-face
 			(make-instance 'oc::top-loc_location)
 			#.(c++-abi::v oc::+poly_mesh-purpose_none+))))
-	      (poly::compute-normals-1 tri)
-	      tri))))
+	      (when (? tri)
+		(unless (this::is-null-0 tri)
+		(poly::compute-normals-1 tri)
+		tri))))))
 
 (defobject profile (solid-mixin entity-mixin)
   :inputs
@@ -3906,14 +3959,16 @@
 		  slot-diameter (the slot-feature-diameter)
 		  outer-edge-radius (the outer-radius)
 		  outer-edge (the outer-arc)
-		  thickness (the thickness))
+		  thickness (the thickness)
+		  visible? nil)
    
    (bevel-features :type 'bevel-feature
 		   :aggregate (:size (the number-of-features))
 		   edge1 (the (slot-features (the-part index)) slot-edge-rear)
 		   angle2 (the (slot-features (the-part index)) angle)
 		   edge2 (the outer-arc-more)
-		   thickness (the thickness))))
+		   thickness (the thickness)
+		   visible? nil)))
 
 (defobject bevel-feature (entity-mixin)
   :inputs
@@ -4755,8 +4810,3 @@
 	start (vec3 1 0 0)
 	interior (vec3 0 0 1)
 	end (vec3 0 1 0))))
-
-
-
-
-
